@@ -4,3 +4,14 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+clap = { version = "4", features = ["derive"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+sha1 = "0.10"
+md-5 = "0.10"
+digest = "0.10"
+chrono = "0.4"
+gethostname = "0.4"
+walkdir = "2"
+
+[dev-dependencies]
+tempfile = "3"
