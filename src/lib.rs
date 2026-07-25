@@ -25,6 +25,7 @@ const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Command-line interface definition (private).
 #[derive(Parser)]
 #[command(
+    version,
     about = "Scans a directory and creates a SQLite database containing basic \
              file information: name, path, last modified timestamp, size, SHA1 \
              and MD5 hashes."
