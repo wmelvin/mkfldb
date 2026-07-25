@@ -371,6 +371,25 @@ pub fn get_scan_results(opts: &AppOptions) -> (Vec<String>, u64, bool) {
     (filelist, total_size, has_warnings)
 }
 
+/// Format a number with commas as thousands separators.
+fn format_commas(n: u64) -> String {
+    let s = n.to_string();
+    let bytes = s.as_bytes();
+    let mut result = String::new();
+    let start = bytes.len() % 3;
+    if start > 0 {
+        result.push_str(&s[..start]);
+    }
+    for chunk in bytes[start..].chunks(3) {
+        if !result.is_empty() {
+            result.push(',');
+        }
+        result.push_str(std::str::from_utf8(chunk).unwrap());
+    }
+    result
+}
+
+
 /// Scan a directory and write a SQLite database.  Returns 0 on success, 1 on
 /// error.  Equivalent to `main()` in the Python implementation.
 pub fn run(args: &[&str]) -> i32 {
@@ -401,8 +420,8 @@ pub fn run(args: &[&str]) -> i32 {
 
     let (mut filelist, total_size, has_warnings) = get_scan_results(&opts);
 
-    write_log(&log_path, &format!("Total size: {}", total_size));
-    println!("  {}", total_size);
+    write_log(&log_path, &format!("Total size: {}", format_commas(total_size)));
+    println!("  {}", format_commas(total_size));
 
     println!("Preparing list of files.");
     filelist.sort();
@@ -524,12 +543,19 @@ pub fn run(args: &[&str]) -> i32 {
 
     let now = Local::now();
     let run_time = now - run_dt;
+    let total_secs = run_time.num_seconds();
+    let run_time_str = format!(
+        "{:02}:{:02}:{:02}",
+        total_secs / 3600,
+        (total_secs % 3600) / 60,
+        total_secs % 60
+    );
     let msg = format!(
         "Finished at {} (100%): {} files, {} bytes. Run time {}",
         now.format("%H:%M:%S"),
         n_files,
-        completed_size,
-        run_time,
+        format_commas(completed_size),
+        run_time_str,
     );
     write_log(&log_path, &msg);
     println!("\n{}\n", msg);
