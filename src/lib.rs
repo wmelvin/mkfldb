@@ -333,6 +333,21 @@ pub fn get_percent_complete(completed: u64, total: u64) -> (f64, String) {
     (pct, format!("{:.1}%", pct * 100.0))
 }
 
+/// Return the estimated finish time as an `"HH:MM:SS"` string.
+///
+/// Returns `"(?)"` when `pct_complete` is zero (no progress yet).
+/// Mirrors the Python `get_est_finish` behaviour.
+pub fn get_est_finish(pct_complete: f64, start_dt: &DateTime<Local>) -> String {
+    if pct_complete == 0.0 {
+        return "(?)".to_string();
+    }
+    let now = Local::now();
+    let elapsed_nanos = (now - *start_dt).num_nanoseconds().unwrap_or(0);
+    let est_nanos = (elapsed_nanos as f64 / pct_complete) as i64;
+    let est_done = *start_dt + chrono::Duration::nanoseconds(est_nanos);
+    est_done.format("%H:%M:%S").to_string()
+}
+
 /// Walk `opts.scandir` and return `(file_paths, total_size_bytes, has_warnings)`.
 pub fn get_scan_results(opts: &AppOptions) -> (Vec<String>, u64, bool) {
     let mut filelist = Vec::new();
@@ -448,11 +463,16 @@ pub fn run(args: &[&str]) -> i32 {
     let mut dir_id = 0i64;
     let mut completed_size = 0u64;
 
+    //  Set start_dt here so initial scan time is not included when
+    //  calculating the estimated finish time.
+    let start_dt: DateTime<Local> = Local::now();
+
     for (idx, filename) in filelist.iter().enumerate() {
         let lst_idx = (idx + 1) as i64;
-        let (_, pct_str) = get_percent_complete(completed_size, total_size);
+        let (pct, pct_str) = get_percent_complete(completed_size, total_size);
+        let est = format!("estimated finish at {}", get_est_finish(pct, &start_dt));
 
-        println!("[ File {} of {} ({}) ]\n{}", lst_idx, n_files, pct_str, filename);
+        println!("[ File {} of {} ({}) - {} ]\n{}", lst_idx, n_files, pct_str, est, filename);
 
         let fileinfo = get_file_info(filename, &opts);
         completed_size += fileinfo.size;
