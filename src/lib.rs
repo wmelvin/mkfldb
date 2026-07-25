@@ -522,7 +522,15 @@ pub fn run(args: &[&str]) -> i32 {
         return 1;
     }
 
-    let msg = format!("Finished: {} files, {} bytes.", n_files, completed_size);
+    let now = Local::now();
+    let run_time = now - run_dt;
+    let msg = format!(
+        "Finished at {} (100%): {} files, {} bytes. Run time {}",
+        now.format("%H:%M:%S"),
+        n_files,
+        completed_size,
+        run_time,
+    );
     write_log(&log_path, &msg);
     println!("\n{}\n", msg);
 
