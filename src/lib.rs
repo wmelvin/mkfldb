@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 use std::fmt::Write as FmtWrite;
 use std::fs;
-use std::io::{BufReader, Read, Write as IoWrite};
+use std::io::{Read, Write as IoWrite};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -97,11 +97,10 @@ pub fn get_hashes(path: &Path) -> (String, String, String) {
     let mut md5_hasher = Md5::new();
 
     match fs::File::open(path) {
-        Ok(file) => {
-            let mut reader = BufReader::new(file);
+        Ok(mut file) => {
             let mut buf = vec![0u8; BUFFER_SIZE];
             loop {
-                match reader.read(&mut buf) {
+                match file.read(&mut buf) {
                     Ok(0) => break,
                     Ok(n) => {
                         sha1_hasher.update(&buf[..n]);
