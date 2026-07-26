@@ -11,11 +11,9 @@ use std::time::SystemTime;
 
 use chrono::{DateTime, Local};
 use clap::Parser;
-use digest::Digest;
 use gethostname::gethostname;
-use md5::Md5;
+use openssl::hash::{Hasher, MessageDigest};
 use rusqlite::{params, Connection};
-use sha1::Sha1;
 use walkdir::WalkDir;
 
 const DB_VERSION: i64 = 1;
@@ -93,8 +91,14 @@ pub struct FileInfo {
 /// is empty; on failure the hash strings are empty.
 pub fn get_hashes(path: &Path) -> (String, String, String) {
     const BUFFER_SIZE: usize = 65535;
-    let mut sha1_hasher = Sha1::new();
-    let mut md5_hasher = Md5::new();
+    let mut sha1_hasher = match Hasher::new(MessageDigest::sha1()) {
+        Ok(h) => h,
+        Err(e) => return (String::new(), String::new(), e.to_string()),
+    };
+    let mut md5_hasher = match Hasher::new(MessageDigest::md5()) {
+        Ok(h) => h,
+        Err(e) => return (String::new(), String::new(), e.to_string()),
+    };
 
     match fs::File::open(path) {
         Ok(mut file) => {
@@ -103,15 +107,25 @@ pub fn get_hashes(path: &Path) -> (String, String, String) {
                 match file.read(&mut buf) {
                     Ok(0) => break,
                     Ok(n) => {
-                        sha1_hasher.update(&buf[..n]);
-                        md5_hasher.update(&buf[..n]);
+                        if let Err(e) = sha1_hasher.update(&buf[..n]) {
+                            return (String::new(), String::new(), e.to_string());
+                        }
+                        if let Err(e) = md5_hasher.update(&buf[..n]) {
+                            return (String::new(), String::new(), e.to_string());
+                        }
                     }
                     Err(e) => return (String::new(), String::new(), e.to_string()),
                 }
             }
-            let sha1_result = to_hex_string(&sha1_hasher.finalize());
-            let md5_result = to_hex_string(&md5_hasher.finalize());
-            (sha1_result, md5_result, String::new())
+            let sha1_bytes = match sha1_hasher.finish() {
+                Ok(b) => b,
+                Err(e) => return (String::new(), String::new(), e.to_string()),
+            };
+            let md5_bytes = match md5_hasher.finish() {
+                Ok(b) => b,
+                Err(e) => return (String::new(), String::new(), e.to_string()),
+            };
+            (to_hex_string(&sha1_bytes), to_hex_string(&md5_bytes), String::new())
         }
         Err(e) => (String::new(), String::new(), e.to_string()),
     }
