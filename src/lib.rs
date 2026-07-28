@@ -329,7 +329,6 @@ pub fn get_output_file_path(
 
 /// Return `(fraction_complete, display_string)`.
 ///
-/// Mirrors the Python `get_percent_complete` behaviour:
 /// - Returns `"(?)"` when `total < 1` or `completed < 1` with `total >= 1` → `"0%"`
 /// - Caps at `"99.9%"` to avoid displaying 100% before the run is finished.
 pub fn get_percent_complete(completed: u64, total: u64) -> (f64, String) {
@@ -349,7 +348,6 @@ pub fn get_percent_complete(completed: u64, total: u64) -> (f64, String) {
 /// Return the estimated finish time as an `"HH:MM:SS"` string.
 ///
 /// Returns `"(?)"` when `pct_complete` is zero (no progress yet).
-/// Mirrors the Python `get_est_finish` behaviour.
 pub fn get_est_finish(pct_complete: f64, start_dt: &DateTime<Local>) -> String {
     if pct_complete == 0.0 {
         return "(?)".to_string();
@@ -404,7 +402,7 @@ fn format_commas(n: u64) -> String {
 
 
 /// Scan a directory and write a SQLite database.  Returns 0 on success, 1 on
-/// error.  Equivalent to `main()` in the Python implementation.
+/// error.
 pub fn run(args: &[&str]) -> i32 {
     let run_dt: DateTime<Local> = Local::now();
 

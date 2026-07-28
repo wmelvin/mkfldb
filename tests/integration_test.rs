@@ -1,5 +1,4 @@
-//! Integration tests that mirror the Pytest tests in
-//! `python_example/test_mkfilelist.py`.
+//! Integration tests.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -25,8 +24,7 @@ fn test_file_fixture() -> (TempDir, PathBuf) {
     (dir, file)
 }
 
-/// Creates a temporary directory tree that mirrors the `tmpdir_with_files`
-/// pytest fixture:
+/// Creates a temporary directory tree:
 ///
 /// ```text
 /// root/
@@ -45,8 +43,7 @@ fn tmpdir_with_files() -> (TempDir, PathBuf) {
     let dir = TempDir::new().unwrap();
     let root = dir.path().to_path_buf();
 
-    // File with a single-quote in the name — this was a known bug in the
-    // Python implementation.
+    // File with a single-quote in the name.
     fs::write(root.join("file'1.data"), b"11").unwrap();
 
     let a = root.join("a");
