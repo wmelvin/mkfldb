@@ -454,7 +454,7 @@ pub fn run(args: &[&str]) -> i32 {
     println!("Writing '{}'.", outfile.display());
     write_log(&log_path, &format!("Writing '{}'", outfile.display()));
 
-    let conn = match Connection::open(&outfile) {
+    let mut conn = match Connection::open(&outfile) {
         Ok(c) => c,
         Err(e) => {
             eprintln!("Error opening database: {}", e);
@@ -467,10 +467,18 @@ pub fn run(args: &[&str]) -> i32 {
         return 1;
     }
 
+    let tx = match conn.transaction() {
+        Ok(t) => t,
+        Err(e) => {
+            eprintln!("Error starting transaction: {}", e);
+            return 1;
+        }
+    };
+
     let host = gethostname().to_string_lossy().into_owned();
     let created = run_dt.format("%Y-%m-%d %H:%M:%S").to_string();
 
-    if let Err(e) = conn.execute(
+    if let Err(e) = tx.execute(
         "INSERT INTO db_info VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)",
         params![
             created,
@@ -510,7 +518,7 @@ pub fn run(args: &[&str]) -> i32 {
         if !dirs.contains_key(&fileinfo.dir_name) {
             dir_id += 1;
             dirs.insert(fileinfo.dir_name.clone(), dir_id);
-            if let Err(e) = conn.execute(
+            if let Err(e) = tx.execute(
                 "INSERT INTO directories VALUES (?, ?)",
                 params![dir_id, fileinfo.dir_name],
             ) {
@@ -520,7 +528,7 @@ pub fn run(args: &[&str]) -> i32 {
         }
 
         let current_dir_id = dirs[&fileinfo.dir_name];
-        if let Err(e) = conn.execute(
+        if let Err(e) = tx.execute(
             "INSERT INTO files VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             params![
                 lst_idx,
@@ -544,11 +552,16 @@ pub fn run(args: &[&str]) -> i32 {
     }
 
     let finished = Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
-    if let Err(e) = conn.execute(
+    if let Err(e) = tx.execute(
         "UPDATE db_info SET finished = ?1 WHERE created = ?2",
         params![finished, created],
     ) {
         eprintln!("Error updating db_info: {}", e);
+        return 1;
+    }
+
+    if let Err(e) = tx.commit() {
+        eprintln!("Error committing transaction: {}", e);
         return 1;
     }
 
