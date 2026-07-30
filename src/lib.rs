@@ -90,7 +90,7 @@ pub struct FileInfo {
 /// Returns `(sha1_hex, md5_hex, error_message)`.  On success `error_message`
 /// is empty; on failure the hash strings are empty.
 pub fn get_hashes(path: &Path) -> (String, String, String) {
-    const BUFFER_SIZE: usize = 65535;
+    const BUFFER_SIZE: usize = 256 * 1024;
     let mut sha1_hasher = match Hasher::new(MessageDigest::sha1()) {
         Ok(h) => h,
         Err(e) => return (String::new(), String::new(), e.to_string()),
