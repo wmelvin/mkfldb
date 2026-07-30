@@ -518,30 +518,40 @@ pub fn run(args: &[&str]) -> i32 {
         if !dirs.contains_key(&fileinfo.dir_name) {
             dir_id += 1;
             dirs.insert(fileinfo.dir_name.clone(), dir_id);
-            if let Err(e) = tx.execute(
-                "INSERT INTO directories VALUES (?, ?)",
-                params![dir_id, fileinfo.dir_name],
-            ) {
+            let mut dir_stmt = match tx.prepare_cached("INSERT INTO directories VALUES (?, ?)") {
+                Ok(s) => s,
+                Err(e) => {
+                    eprintln!("Error preparing directory insert: {}", e);
+                    return 1;
+                }
+            };
+            if let Err(e) = dir_stmt.execute(params![dir_id, fileinfo.dir_name]) {
                 eprintln!("Error inserting directory: {}", e);
                 return 1;
             }
         }
 
         let current_dir_id = dirs[&fileinfo.dir_name];
-        if let Err(e) = tx.execute(
+        let mut file_stmt = match tx.prepare_cached(
             "INSERT INTO files VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            params![
-                lst_idx,
-                fileinfo.sha1,
-                fileinfo.md5,
-                fileinfo.file_name,
-                fileinfo.size as i64,
-                fileinfo.mtime,
-                fileinfo.dir_level as i64,
-                current_dir_id,
-                fileinfo.err,
-            ],
         ) {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("Error preparing file insert: {}", e);
+                return 1;
+            }
+        };
+        if let Err(e) = file_stmt.execute(params![
+            lst_idx,
+            fileinfo.sha1,
+            fileinfo.md5,
+            fileinfo.file_name,
+            fileinfo.size as i64,
+            fileinfo.mtime,
+            fileinfo.dir_level as i64,
+            current_dir_id,
+            fileinfo.err,
+        ]) {
             eprintln!("Error inserting file: {}", e);
             return 1;
         }
