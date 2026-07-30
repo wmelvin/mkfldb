@@ -13,6 +13,7 @@ use chrono::{DateTime, Local};
 use clap::Parser;
 use gethostname::gethostname;
 use openssl::hash::{Hasher, MessageDigest};
+use rayon::prelude::*;
 use rusqlite::{params, Connection};
 use walkdir::WalkDir;
 
@@ -505,59 +506,77 @@ pub fn run(args: &[&str]) -> i32 {
     //  calculating the estimated finish time.
     let start_dt: DateTime<Local> = Local::now();
 
-    for (idx, filename) in filelist.iter().enumerate() {
-        let lst_idx = (idx + 1) as i64;
-        let (pct, pct_str) = get_percent_complete(completed_size, total_size);
-        let est = format!("estimated finish at {}", get_est_finish(pct, &start_dt));
+    // Hashing (SHA1 + MD5) is CPU-bound, so compute FileInfo for a batch of
+    // files across a thread pool, then insert the batch into SQLite
+    // sequentially (the single writer connection doesn't support concurrent
+    // writers).
+    let batch_size = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(1)
+        .saturating_mul(4)
+        .max(1);
 
-        println!("[ File {} of {} ({}) - {} ]\n{}", lst_idx, n_files, pct_str, est, filename);
+    let mut idx = 0usize;
+    for chunk in filelist.chunks(batch_size) {
+        let infos: Vec<FileInfo> = chunk
+            .par_iter()
+            .map(|filename| get_file_info(filename, &opts))
+            .collect();
 
-        let fileinfo = get_file_info(filename, &opts);
-        completed_size += fileinfo.size;
+        for (filename, fileinfo) in chunk.iter().zip(infos.into_iter()) {
+            let lst_idx = (idx + 1) as i64;
+            let (pct, pct_str) = get_percent_complete(completed_size, total_size);
+            let est = format!("estimated finish at {}", get_est_finish(pct, &start_dt));
 
-        if !dirs.contains_key(&fileinfo.dir_name) {
-            dir_id += 1;
-            dirs.insert(fileinfo.dir_name.clone(), dir_id);
-            let mut dir_stmt = match tx.prepare_cached("INSERT INTO directories VALUES (?, ?)") {
+            println!("[ File {} of {} ({}) - {} ]\n{}", lst_idx, n_files, pct_str, est, filename);
+
+            completed_size += fileinfo.size;
+
+            if !dirs.contains_key(&fileinfo.dir_name) {
+                dir_id += 1;
+                dirs.insert(fileinfo.dir_name.clone(), dir_id);
+                let mut dir_stmt = match tx.prepare_cached("INSERT INTO directories VALUES (?, ?)") {
+                    Ok(s) => s,
+                    Err(e) => {
+                        eprintln!("Error preparing directory insert: {}", e);
+                        return 1;
+                    }
+                };
+                if let Err(e) = dir_stmt.execute(params![dir_id, fileinfo.dir_name]) {
+                    eprintln!("Error inserting directory: {}", e);
+                    return 1;
+                }
+            }
+
+            let current_dir_id = dirs[&fileinfo.dir_name];
+            let mut file_stmt = match tx.prepare_cached(
+                "INSERT INTO files VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            ) {
                 Ok(s) => s,
                 Err(e) => {
-                    eprintln!("Error preparing directory insert: {}", e);
+                    eprintln!("Error preparing file insert: {}", e);
                     return 1;
                 }
             };
-            if let Err(e) = dir_stmt.execute(params![dir_id, fileinfo.dir_name]) {
-                eprintln!("Error inserting directory: {}", e);
+            if let Err(e) = file_stmt.execute(params![
+                lst_idx,
+                fileinfo.sha1,
+                fileinfo.md5,
+                fileinfo.file_name,
+                fileinfo.size as i64,
+                fileinfo.mtime,
+                fileinfo.dir_level as i64,
+                current_dir_id,
+                fileinfo.err,
+            ]) {
+                eprintln!("Error inserting file: {}", e);
                 return 1;
             }
-        }
 
-        let current_dir_id = dirs[&fileinfo.dir_name];
-        let mut file_stmt = match tx.prepare_cached(
-            "INSERT INTO files VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        ) {
-            Ok(s) => s,
-            Err(e) => {
-                eprintln!("Error preparing file insert: {}", e);
-                return 1;
+            idx += 1;
+            if idx % 1024 == 0 {
+                println!("---");
             }
-        };
-        if let Err(e) = file_stmt.execute(params![
-            lst_idx,
-            fileinfo.sha1,
-            fileinfo.md5,
-            fileinfo.file_name,
-            fileinfo.size as i64,
-            fileinfo.mtime,
-            fileinfo.dir_level as i64,
-            current_dir_id,
-            fileinfo.err,
-        ]) {
-            eprintln!("Error inserting file: {}", e);
-            return 1;
-        }
-
-        if (idx + 1) % 1024 == 0 {
-            println!("---");
         }
     }
 
