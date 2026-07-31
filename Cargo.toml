@@ -1,12 +1,13 @@
 [package]
 name = "mkfilelist"
-version = "0.1.5-dev.1"
+version = "0.1.5-dev.2"
 edition = "2024"
 
 [dependencies]
 clap = { version = "4", features = ["derive"] }
 rusqlite = { version = "0.32", features = ["bundled"] }
-openssl = "0.10"
+sha1 = "0.10"
+md-5 = "0.10"
 chrono = "0.4"
 gethostname = "0.4"
 walkdir = "2"

@@ -12,8 +12,9 @@ use std::time::SystemTime;
 use chrono::{DateTime, Local};
 use clap::Parser;
 use gethostname::gethostname;
-use openssl::hash::{Hasher, MessageDigest};
+use md5::Md5;
 use rayon::prelude::*;
+use sha1::{Digest, Sha1};
 use rusqlite::{params, Connection};
 use walkdir::WalkDir;
 
@@ -92,14 +93,8 @@ pub struct FileInfo {
 /// is empty; on failure the hash strings are empty.
 pub fn get_hashes(path: &Path) -> (String, String, String) {
     const BUFFER_SIZE: usize = 256 * 1024;
-    let mut sha1_hasher = match Hasher::new(MessageDigest::sha1()) {
-        Ok(h) => h,
-        Err(e) => return (String::new(), String::new(), e.to_string()),
-    };
-    let mut md5_hasher = match Hasher::new(MessageDigest::md5()) {
-        Ok(h) => h,
-        Err(e) => return (String::new(), String::new(), e.to_string()),
-    };
+    let mut sha1_hasher = Sha1::new();
+    let mut md5_hasher = Md5::new();
 
     match fs::File::open(path) {
         Ok(mut file) => {
@@ -108,24 +103,14 @@ pub fn get_hashes(path: &Path) -> (String, String, String) {
                 match file.read(&mut buf) {
                     Ok(0) => break,
                     Ok(n) => {
-                        if let Err(e) = sha1_hasher.update(&buf[..n]) {
-                            return (String::new(), String::new(), e.to_string());
-                        }
-                        if let Err(e) = md5_hasher.update(&buf[..n]) {
-                            return (String::new(), String::new(), e.to_string());
-                        }
+                        sha1_hasher.update(&buf[..n]);
+                        md5_hasher.update(&buf[..n]);
                     }
                     Err(e) => return (String::new(), String::new(), e.to_string()),
                 }
             }
-            let sha1_bytes = match sha1_hasher.finish() {
-                Ok(b) => b,
-                Err(e) => return (String::new(), String::new(), e.to_string()),
-            };
-            let md5_bytes = match md5_hasher.finish() {
-                Ok(b) => b,
-                Err(e) => return (String::new(), String::new(), e.to_string()),
-            };
+            let sha1_bytes = sha1_hasher.finalize();
+            let md5_bytes = md5_hasher.finalize();
             (to_hex_string(&sha1_bytes), to_hex_string(&md5_bytes), String::new())
         }
         Err(e) => (String::new(), String::new(), e.to_string()),
