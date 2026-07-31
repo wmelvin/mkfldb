@@ -501,6 +501,12 @@ pub fn run(args: &[&str]) -> i32 {
         .saturating_mul(4)
         .max(1);
 
+    const PROGRESS_INTERVAL: i64 = 100;
+    const LARGE_FILE_THRESHOLD: u64 = 10 * 1024 * 1024; // 10 MB
+
+    let stdout = std::io::stdout();
+    let mut out = stdout.lock();
+
     let mut idx = 0usize;
     for chunk in filelist.chunks(batch_size) {
         let infos: Vec<FileInfo> = chunk
@@ -510,10 +516,20 @@ pub fn run(args: &[&str]) -> i32 {
 
         for (filename, fileinfo) in chunk.iter().zip(infos.into_iter()) {
             let lst_idx = (idx + 1) as i64;
-            let (pct, pct_str) = get_percent_complete(completed_size, total_size);
-            let est = format!("estimated finish at {}", get_est_finish(pct, &start_dt));
 
-            println!("[ File {} of {} ({}) - {} ]\n{}", lst_idx, n_files, pct_str, est, filename);
+            // Throttle progress output: every N files, for large files, and for the last file.
+            if lst_idx % PROGRESS_INTERVAL == 0
+                || fileinfo.size > LARGE_FILE_THRESHOLD
+                || lst_idx as usize == n_files
+            {
+                let (pct, pct_str) = get_percent_complete(completed_size, total_size);
+                let est = format!("estimated finish at {}", get_est_finish(pct, &start_dt));
+                let _ = writeln!(
+                    out,
+                    "[ File {} of {} ({}) - {} ]\n{}",
+                    lst_idx, n_files, pct_str, est, filename
+                );
+            }
 
             completed_size += fileinfo.size;
 
@@ -560,10 +576,11 @@ pub fn run(args: &[&str]) -> i32 {
 
             idx += 1;
             if idx % 1024 == 0 {
-                println!("---");
+                let _ = writeln!(out, "---");
             }
         }
     }
+    drop(out);
 
     let finished = Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
     if let Err(e) = tx.execute(
