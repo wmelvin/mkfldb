@@ -517,8 +517,9 @@ pub fn run(args: &[&str]) -> i32 {
         for (filename, fileinfo) in chunk.iter().zip(infos.into_iter()) {
             let lst_idx = (idx + 1) as i64;
 
-            // Throttle progress output: every N files, for large files, and for the last file.
-            if lst_idx % PROGRESS_INTERVAL == 0
+            // Throttle progress output: first file, every N files, large files, and the last file.
+            if lst_idx == 1
+                || lst_idx % PROGRESS_INTERVAL == 0
                 || fileinfo.size > LARGE_FILE_THRESHOLD
                 || lst_idx as usize == n_files
             {
