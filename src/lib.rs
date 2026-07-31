@@ -575,9 +575,6 @@ pub fn run(args: &[&str]) -> i32 {
             }
 
             idx += 1;
-            if idx % 1024 == 0 {
-                let _ = writeln!(out, "---");
-            }
         }
     }
     drop(out);
