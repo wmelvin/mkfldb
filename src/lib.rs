@@ -191,6 +191,16 @@ pub fn get_file_info(file_name: &str, opts: &AppOptions) -> FileInfo {
     }
 }
 
+/// Expand a leading `~` to the user's home directory (like Python's `expanduser`).
+fn expand_user(path: &str) -> PathBuf {
+    if path == "~" || path.starts_with("~/") {
+        if let Some(home) = std::env::var_os("HOME") {
+            return PathBuf::from(home).join(path[1..].trim_start_matches('/'));
+        }
+    }
+    PathBuf::from(path)
+}
+
 /// Parse and validate command-line arguments, returning [`AppOptions`].
 ///
 /// Returns `Err(message)` for any validation failure (e.g. path not found,
@@ -201,9 +211,15 @@ pub fn get_opts(args: &[&str]) -> Result<AppOptions, String> {
         .map_err(|e| e.to_string())?;
 
     // Validate scan directory.
-    if !Path::new(&cli.scandir).exists() {
+    let expanded = expand_user(&cli.scandir);
+    if !expanded.exists() {
         return Err(format!("Path not found (scandir): {}", cli.scandir));
     }
+    let scandir = expanded
+        .canonicalize()
+        .map_err(|e| format!("Cannot resolve path (scandir): {}: {}", cli.scandir, e))?
+        .to_string_lossy()
+        .into_owned();
 
     // Resolve base output directory.
     let base_outdir = if let Some(ref d) = cli.outdir {
@@ -220,7 +236,7 @@ pub fn get_opts(args: &[&str]) -> Result<AppOptions, String> {
 
     // Calculate how many bytes to strip from dir_name when --trim-parent is set.
     let dirname_start = if cli.trim_parent {
-        Path::new(&cli.scandir)
+        Path::new(&scandir)
             .parent()
             .map(|p| p.to_string_lossy().len() + 1)
             .unwrap_or(0)
@@ -271,7 +287,7 @@ pub fn get_opts(args: &[&str]) -> Result<AppOptions, String> {
     let log_path = Path::new(&outdir).join("mkfilelist.log");
 
     Ok(AppOptions {
-        scandir: cli.scandir,
+        scandir,
         outdir,
         outfilename,
         do_overwrite: cli.force,

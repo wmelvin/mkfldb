@@ -46,15 +46,20 @@ fn tmpdir_with_files() -> (TempDir, PathBuf) {
     // File with a single-quote in the name.
     fs::write(root.join("file'1.data"), b"11").unwrap();
 
-    let a = root.join("a");
+    let a = root.join("dir_alpha");
     fs::create_dir(&a).unwrap();
     fs::write(a.join("file2a1.data"), b"21").unwrap();
     fs::write(a.join("file2a2.data"), b"22").unwrap();
 
-    let b = root.join("b");
+    let b = root.join("dir_beta");
     fs::create_dir(&b).unwrap();
     fs::write(b.join("file2b1.data"), b"23").unwrap();
     fs::write(b.join("file2b2.data"), b"24").unwrap();
+
+    let c = root.join("dir_c").join("dir_c_lev_1").join("dir_c_lev_2").join("dir_c_lev_3");
+    fs::create_dir_all(&c).unwrap();
+    fs::write(c.join("file2b1.data"), b"25").unwrap();
+    fs::write(c.join("file2b2.data"), b"26").unwrap();
 
     (dir, root)
 }
@@ -225,22 +230,36 @@ fn test_creates_sqlite_db() {
     );
 }
 
+/// Restores the original working directory when dropped.
+struct CwdGuard(PathBuf);
+
+impl Drop for CwdGuard {
+    fn drop(&mut self) {
+        let _ = std::env::set_current_dir(&self.0);
+    }
+}
+
 /// Mirrors `test_w_trim_parent_option`.
 #[test]
 fn test_w_trim_parent_option() {
-    let (_scan_keep, scan_dir) = tmpdir_with_files();
+    let (_scan_keep, root) = tmpdir_with_files();
     let out_dir = TempDir::new().unwrap();
 
-    let scandir_str = scan_dir.to_str().unwrap().to_string();
+    let run_dir = root.join("dir_c");
+    let scan_dir = "dir_c_lev_1";
     let outdir_arg = format!("--output-to={}", out_dir.path().to_str().unwrap());
 
-    let result = run(&[
-        scandir_str.as_str(),
-        "test_w_trim_parent_option",
-        outdir_arg.as_str(),
-        "-t",
-        "--no-log",
-    ]);
+    let result = {
+        let _guard = CwdGuard(std::env::current_dir().unwrap());
+        std::env::set_current_dir(&run_dir).unwrap();
+        run(&[
+            scan_dir,
+            "test_w_trim_parent_option",
+            outdir_arg.as_str(),
+            "-t",
+            "--no-log",
+        ])
+    };
     assert_eq!(result, 0);
 
     let sqlite_files: Vec<_> = fs::read_dir(out_dir.path())
@@ -253,11 +272,22 @@ fn test_w_trim_parent_option() {
                 .unwrap_or(false)
         })
         .collect();
-    assert!(!sqlite_files.is_empty(), "Should create a .sqlite file in the output directory.");
+    assert_eq!(
+        sqlite_files.len(),
+        1,
+        "Should create one .sqlite file in the output directory."
+    );
     assert!(
         !out_dir.path().join("mkfilelist.log").exists(),
         "Should not make a log file given '--no-log'."
     );
+
+    let con = Connection::open(sqlite_files[0].path()).unwrap();
+    let dir_name: String = con
+        .query_row("SELECT dir_name FROM directories", [], |row| row.get(0))
+        .unwrap();
+    // Parent path should be trimmed from dir_name.
+    assert_eq!(dir_name, "dir_c_lev_1/dir_c_lev_2/dir_c_lev_3");
 }
 
 /// Mirrors `test_get_pct_complete`.
