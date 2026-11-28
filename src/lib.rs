@@ -491,7 +491,7 @@ pub fn run(args: &[&str]) -> i32 {
             std::path::MAIN_SEPARATOR.to_string(),
             DB_VERSION,
             APP_NAME,
-            APP_VERSION,
+            format!("{} (rs)", APP_VERSION),
         ],
     ) {
         eprintln!("Error inserting db_info: {}", e);
