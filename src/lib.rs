@@ -207,7 +207,7 @@ fn expand_user(path: &str) -> PathBuf {
 /// output file already exists).  The caller is responsible for printing the
 /// message to stderr and exiting.
 pub fn get_opts(args: &[&str]) -> Result<AppOptions, String> {
-    let cli = Cli::try_parse_from(std::iter::once("mkfilelist").chain(args.iter().copied()))
+    let cli = Cli::try_parse_from(std::iter::once("mkfldb").chain(args.iter().copied()))
         .map_err(|e| e.to_string())?;
 
     // Validate scan directory.
@@ -284,7 +284,7 @@ pub fn get_opts(args: &[&str]) -> Result<AppOptions, String> {
         (base_outdir, None)
     };
 
-    let log_path = Path::new(&outdir).join("mkfilelist.log");
+    let log_path = Path::new(&outdir).join("mkfldb.log");
 
     Ok(AppOptions {
         scandir,
@@ -491,7 +491,7 @@ pub fn run(args: &[&str]) -> i32 {
             std::path::MAIN_SEPARATOR.to_string(),
             DB_VERSION,
             APP_NAME,
-            format!("{} (rs)", APP_VERSION),
+            APP_VERSION,
         ],
     ) {
         eprintln!("Error inserting db_info: {}", e);

@@ -434,8 +434,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "mkfilelist"
-version = "0.1.7"
+name = "mkfldb"
+version = "0.1.8"
 dependencies = [
  "chrono",
  "clap",

@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use rusqlite::Connection;
 use tempfile::TempDir;
 
-use mkfilelist::{get_file_info, get_hashes, get_opts, get_percent_complete, run, AppOptions};
+use mkfldb::{get_file_info, get_hashes, get_opts, get_percent_complete, run, AppOptions};
 
 // ─── Fixtures ────────────────────────────────────────────────────────────────
 
@@ -225,7 +225,7 @@ fn test_creates_sqlite_db() {
         .collect();
     assert!(!sqlite_files.is_empty(), "Should create a .sqlite file in the output directory.");
     assert!(
-        out_dir.path().join("mkfilelist.log").exists(),
+        out_dir.path().join("mkfldb.log").exists(),
         "Should make a log file."
     );
 }
@@ -278,7 +278,7 @@ fn test_w_trim_parent_option() {
         "Should create one .sqlite file in the output directory."
     );
     assert!(
-        !out_dir.path().join("mkfilelist.log").exists(),
+        !out_dir.path().join("mkfldb.log").exists(),
         "Should not make a log file given '--no-log'."
     );
 
