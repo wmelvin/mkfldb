@@ -83,16 +83,6 @@ sqlite3 FileListDb-Photos-20260101_120000.sqlite \
   "SELECT dir_name, file_name, file_size FROM view_filelist ORDER BY file_size DESC LIMIT 10;"
 ```
 
-Finding files with identical content:
-
-```sql
-SELECT sha1, COUNT(*) AS n
-FROM files
-WHERE sha1 <> ''
-GROUP BY sha1
-HAVING n > 1;
-```
-
 
 ## Exit status
 
